@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>局域网文件共享</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #f2f4f8; color: #1f2937; min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+  .ips {
+    background: #eef6ff; border: 1px solid #cfe3ff; border-radius: 10px;
+    padding: 10px 14px; font-size: 13px; color: #1d4ed8; margin-bottom: 16px;
+    line-height: 1.7; word-break: break-all;
+  }
+  .ips b { font-weight: 600; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    flex: 1; text-align: center; padding: 10px 0; border-radius: 10px;
+    background: #fff; border: 1px solid #e5e7eb; font-size: 14px;
+    cursor: pointer; user-select: none; position: relative; color: #4b5563;
+  }
+  .tab.active { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+  .tab .badge {
+    display: none; position: absolute; top: -6px; right: calc(50% - 46px);
+    background: #ef4444; color: #fff; font-size: 11px; border-radius: 10px;
+    min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px;
+  }
+
+  /* ---------- 文件共享 ---------- */
+  .drop {
+    border: 2px dashed #9ca3af; border-radius: 14px; background: #fff;
+    text-align: center; padding: 30px 20px; cursor: pointer;
+    transition: .15s; user-select: none;
+  }
+  .drop:hover, .drop.over { border-color: #2563eb; background: #f0f6ff; }
+  .drop .t1 { font-size: 16px; font-weight: 600; }
+  .drop .t2 { font-size: 12px; color: #9ca3af; margin-top: 6px; }
+  #fileInput { display: none; }
+
+  .progress-box { margin-top: 14px; display: none; }
+  .progress-item {
+    background: #fff; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px;
+    font-size: 13px; border: 1px solid #e5e7eb;
+  }
+  .progress-item .row1 { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+  .progress-item .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: #2563eb; transition: width .15s; }
+  .progress-item.done .bar > i { background: #16a34a; }
+  .progress-item.fail { border-color: #fca5a5; }
+  .progress-item.fail .bar > i { background: #dc2626; }
+
+  .card {
+    background: #fff; border-radius: 14px; margin-top: 22px; overflow: hidden;
+    border: 1px solid #e5e7eb;
+  }
+  .card-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px; border-bottom: 1px solid #eef0f3;
+  }
+  .card-head .title { font-weight: 600; font-size: 15px; }
+  .btn {
+    border: 1px solid #d1d5db; background: #fff; border-radius: 8px;
+    padding: 5px 12px; font-size: 12px; cursor: pointer; color: #374151;
+  }
+  .btn:hover { background: #f3f4f6; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 11px 18px; border-bottom: 1px solid #f1f3f5; }
+  th { color: #6b7280; font-weight: 500; font-size: 12px; background: #fafbfc; }
+  td.name { word-break: break-all; }
+  td.size, td.time, th.size, th.time { white-space: nowrap; color: #6b7280; font-size: 13px; }
+  td.ops { white-space: nowrap; text-align: right; width: 130px; }
+  td.ops a, td.ops button {
+    font-size: 12px; margin-left: 8px; cursor: pointer; text-decoration: none;
+    border: none; background: none; padding: 0;
+  }
+  td.ops .dl { color: #2563eb; }
+  td.ops .del { color: #dc2626; }
+  .empty { text-align: center; color: #9ca3af; padding: 36px 0; font-size: 13px; }
+  tr:last-child td { border-bottom: none; }
+  .table-scroll { overflow-x: auto; }
+
+  /* ---------- 消息同步 ---------- */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .msg-pane {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 14px;
+    height: calc(100vh - 250px); min-height: 320px; overflow-y: auto; padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  /* 没有消息时白色区域只保留一小条 */
+  .msg-pane.is-empty { height: auto; min-height: 0; padding: 26px 16px; }
+  .msg { display: flex; flex-direction: column; max-width: 78%; }
+  .msg .meta { font-size: 11px; color: #9ca3af; margin-bottom: 4px; }
+  .msg .bubble {
+    background: #f3f4f6; border-radius: 12px; padding: 9px 12px;
+    font-size: 14px; line-height: 1.6; word-break: break-word; white-space: pre-wrap;
+    position: relative;
+  }
+  .msg img.pic {
+    max-width: 220px; max-height: 220px; border-radius: 10px; cursor: zoom-in;
+    border: 1px solid #e5e7eb; display: block;
+  }
+  .msg .actions { margin-top: 5px; display: flex; gap: 10px; }
+  .msg .actions button, .msg .actions a {
+    border: none; background: none; padding: 0; font-size: 12px;
+    color: #2563eb; cursor: pointer; text-decoration: none;
+  }
+  .msg .actions .danger { color: #dc2626; }
+  .msg-empty { margin: auto; color: #9ca3af; font-size: 13px; }
+
+  .msg-bar {
+    margin-top: 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+    padding: 8px; display: flex; gap: 8px; align-items: flex-end;
+  }
+  .msg-bar textarea {
+    flex: 1; border: none; outline: none; resize: none; font-size: 14px;
+    font-family: inherit; max-height: 100px; padding: 6px 8px; line-height: 1.5;
+  }
+  .icon-btn {
+    border: 1px solid #d1d5db; background: #fff; border-radius: 9px;
+    height: 38px; padding: 0 13px; font-size: 14px; cursor: pointer; white-space: nowrap;
+  }
+  .icon-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .icon-btn:active { transform: scale(.96); }
+  #cameraInput, #galleryInput { display: none; }
+  .msg-toolbar { display: flex; justify-content: flex-end; margin-top: 8px; }
+
+  /* 大图预览 */
+  .lightbox {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.82);
+    z-index: 50; align-items: center; justify-content: center; flex-direction: column;
+  }
+  .lightbox.show { display: flex; }
+  .lightbox img { max-width: 92vw; max-height: 76vh; border-radius: 8px; }
+  .lightbox .lb-ops { margin-top: 14px; display: flex; gap: 12px; }
+  .lightbox .lb-ops button, .lightbox .lb-ops a {
+    background: #fff; border: none; border-radius: 8px; padding: 8px 18px;
+    font-size: 14px; cursor: pointer; text-decoration: none; color: #111;
+  }
+  .lightbox .lb-close { position: absolute; top: 18px; right: 22px; color: #fff;
+    font-size: 28px; cursor: pointer; line-height: 1; }
+
+  /* toast */
+  #toast {
+    position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%);
+    background: rgba(17,24,39,.9); color: #fff; font-size: 13px; padding: 9px 18px;
+    border-radius: 20px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 99;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ---------- 图片编辑器（裁剪 + 旋转） ---------- */
+  .editor { display: none; position: fixed; inset: 0; z-index: 60; background: #0b0f14; flex-direction: column; }
+  .editor.show { display: flex; }
+  .ed-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; color: #fff; font-size: 15px; flex: none;
+  }
+  .ed-head button { background: none; border: none; color: #fff; font-size: 15px; cursor: pointer; padding: 4px 8px; }
+  .ed-head .done { color: #4da3ff; font-weight: 600; }
+  .ed-head .orig { color: #b9c2cc; }
+  .ed-stage { flex: 1; position: relative; overflow: hidden; touch-action: none; }
+  .ed-stage canvas { position: absolute; inset: 0; display: block; }
+  .ed-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; gap: 12px; background: #11161d; flex: none;
+  }
+  .ed-bar .grp { display: flex; gap: 8px; align-items: center; }
+  .ed-bar button {
+    background: #1e2630; border: 1px solid #2a3542; color: #dbe3ec;
+    border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  .ed-bar button.active { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+  .ed-bar .rot { font-size: 16px; padding: 6px 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>局域网共享助手</h1>
+  <div class="sub">电脑与手机连同一个 Wi-Fi / 局域网即可使用</div>
+  <div class="ips" id="ips">正在获取访问地址…</div>
+
+  <div class="tabs">
+    <div class="tab active" data-view="files">文件共享</div>
+    <div class="tab" data-view="messages">消息同步<span class="badge" id="msgBadge">0</span></div>
+  </div>
+
+  <!-- ========== 文件共享视图 ========== -->
+  <div class="view active" id="view-files">
+    <div class="drop" id="drop">
+      <div class="t1">把文件拖到这里上传</div>
+      <div class="t2">或者点击选择文件，支持一次选多个</div>
+      <input type="file" id="fileInput" multiple>
+    </div>
+    <div class="progress-box" id="progressBox"></div>
+    <div class="card">
+      <div class="card-head">
+        <span class="title">共享文件 <span id="count" style="color:#9ca3af;font-weight:400;font-size:12px;"></span></span>
+        <button class="btn" id="refreshBtn">刷新</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>文件名</th><th class="size">大小</th><th class="time">修改时间</th><th></th></tr></thead>
+          <tbody id="fileBody"></tbody>
+        </table>
+        <div class="empty" id="emptyTip" style="display:none;">暂无文件，上传一个试试</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 消息同步视图 ========== -->
+  <div class="view" id="view-messages">
+    <div class="msg-pane is-empty" id="msgPane"></div>
+    <div class="msg-bar">
+      <textarea id="msgInput" rows="1" placeholder="输入文字，回车发送（Shift+回车换行）"></textarea>
+      <button class="icon-btn" id="galleryBtn" type="button">相册</button>
+      <button class="icon-btn" id="cameraBtn" type="button">拍照</button>
+      <button class="icon-btn primary" id="sendBtn" type="button">发送</button>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment">
+      <input type="file" id="galleryInput" accept="image/*" multiple>
+    </div>
+    <div class="msg-toolbar">
+      <button class="btn" id="clearMsgBtn">清空消息</button>
+    </div>
+  </div>
+</div>
+
+<!-- 大图预览 -->
+<div class="lightbox" id="lightbox">
+  <div class="lb-close" id="lbClose">×</div>
+  <img id="lbImg" alt="">
+  <div class="lb-ops">
+    <button id="lbCopy">复制图片</button>
+    <a id="lbDownload" download>下载</a>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- 图片编辑器 -->
+<div class="editor" id="editor">
+  <div class="ed-head">
+    <button id="edCancel">取消</button>
+    <span>编辑图片</span>
+    <span>
+      <button class="orig" id="edOriginal" style="display:none;">原图</button>
+      <button class="done" id="edDone">完成</button>
+    </span>
+  </div>
+  <div class="ed-stage" id="edStage"><canvas id="edCanvas"></canvas></div>
+  <div class="ed-bar">
+    <div class="grp" id="edRatios">
+      <button data-ratio="free" class="active">自由</button>
+      <button data-ratio="1:1">1:1</button>
+      <button data-ratio="4:3">4:3</button>
+      <button data-ratio="16:9">16:9</button>
+    </div>
+    <div class="grp">
+      <button class="rot" id="edRotL" title="左转90°">↺</button>
+      <button class="rot" id="edRotR" title="右转90°">↻</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+// ---------- 通用 ----------
+function fmtSize(bytes) {
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
+}
+function fmtTime(ms) {
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtTimeShort(ms) {
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+let toastTimer = null;
+function toast(t) {
+  const el = $('#toast');
+  el.textContent = t; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+async function copyText(t) {
+  try {
+    await navigator.clipboard.writeText(t);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  toast('已复制到剪贴板');
+}
+
+// ---------- Tab 切换 ----------
+let currentView = 'files';
+let unread = 0;
+$$('.tab').forEach(tab => tab.addEventListener('click', () => {
+  currentView = tab.dataset.view;
+  $$('.tab').forEach(t => t.classList.toggle('active', t === tab));
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + currentView));
+  if (currentView === 'messages') { unread = 0; refreshBadge(); renderMessages(); }
+}));
+function refreshBadge() {
+  const b = $('#msgBadge');
+  b.style.display = unread > 0 ? 'inline-block' : 'none';
+  b.textContent = unread > 99 ? '99+' : unread;
+}
+
+// ---------- 访问地址 ----------
+async function loadInfo() {
+  try {
+    const d = await (await fetch('/api/info')).json();
+    const lines = ['<b>本机访问：</b>http://localhost:' + d.port];
+    if (d.ips && d.ips.length) {
+      lines.push('<b>手机访问：</b>' + d.ips.map(ip => `http://${ip}:${d.port}`).join('　'));
+    }
+    $('#ips').innerHTML = lines.join('<br>');
+  } catch {}
+}
+
+// ==================== 文件共享 ====================
+async function loadFiles() {
+  try {
+    const d = await (await fetch('/api/files')).json();
+    const files = d.files || [];
+    $('#count').textContent = files.length ? `（共 ${files.length} 个）` : '';
+    if (!files.length) {
+      $('#fileBody').innerHTML = ''; $('#emptyTip').style.display = 'block'; return;
+    }
+    $('#emptyTip').style.display = 'none';
+    $('#fileBody').innerHTML = files.map(f => `
+      <tr>
+        <td class="name">${esc(f.name)}</td>
+        <td class="size">${fmtSize(f.size)}</td>
+        <td class="time">${fmtTime(f.mtime)}</td>
+        <td class="ops">
+          <a class="dl" href="/api/download?name=${encodeURIComponent(f.name)}">下载</a>
+          <button class="del" data-name="${esc(f.name)}">删除</button>
+        </td>
+      </tr>`).join('');
+  } catch {}
+}
+$('#fileBody').addEventListener('click', async e => {
+  const btn = e.target.closest('.del'); if (!btn) return;
+  if (!confirm(`确定删除「${btn.dataset.name}」？`)) return;
+  await fetch('/api/delete?name=' + encodeURIComponent(btn.dataset.name), { method: 'DELETE' });
+  loadFiles();
+});
+$('#refreshBtn').onclick = loadFiles;
+
+const drop = $('#drop'), fileInput = $('#fileInput'), progressBox = $('#progressBox');
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) uploadFiles(fileInput.files);
+  fileInput.value = '';
+});
+['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+function uploadOne(file, url, itemEl) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url + encodeURIComponent(file.name));
+    xhr.upload.onprogress = ev => {
+      if (ev.lengthComputable && itemEl) {
+        const pct = Math.round(ev.loaded / ev.total * 100);
+        itemEl.querySelector('.bar > i').style.width = pct + '%';
+        itemEl.querySelector('.pct').textContent = pct + '%';
+      }
+    };
+    xhr.onload = () => xhr.status === 200 ? resolve(JSON.parse(xhr.responseText)) : reject(new Error(xhr.responseText));
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.send(file);
+  });
+}
+
+async function uploadFiles(fileList) {
+  progressBox.style.display = 'block';
+  for (const file of [...fileList]) {
+    const item = document.createElement('div');
+    item.className = 'progress-item';
+    item.innerHTML = `
+      <div class="row1">
+        <span class="fname">${esc(file.name)}（${fmtSize(file.size)}）</span>
+        <span class="pct">0%</span>
+      </div>
+      <div class="bar"><i></i></div>`;
+    progressBox.prepend(item);
+    try {
+      await uploadOne(file, '/api/upload?name=', item);
+      item.classList.add('done'); item.querySelector('.pct').textContent = '完成';
+    } catch {
+      item.classList.add('fail'); item.querySelector('.pct').textContent = '失败';
+    }
+  }
+  loadFiles();
+  setTimeout(() => { progressBox.innerHTML = ''; progressBox.style.display = 'none'; }, 8000);
+}
+
+// ==================== 消息同步 ====================
+let msgList = [];
+const msgPane = $('#msgPane');
+
+async function loadMessages() {
+  try {
+    const d = await (await fetch('/api/messages')).json();
+    msgList = d.messages || [];
+    renderMessages(true);
+  } catch {}
+}
+
+const EMPTY_TIP = '还没有消息。手机打开本页拍照或发文字，这里会立刻显示';
+function renderMessages(scrollAll) {
+  // 空状态：容器变矮，提示文字由 JS 渲染（不能放静态子元素，否则会被 innerHTML 清掉）
+  if (!msgList.length) {
+    msgPane.classList.add('is-empty');
+    msgPane.innerHTML = `<div class="msg-empty">${EMPTY_TIP}</div>`;
+    return;
+  }
+  msgPane.classList.remove('is-empty');
+  const nearBottom = msgPane.scrollHeight - msgPane.scrollTop - msgPane.clientHeight < 80;
+  msgPane.innerHTML = msgList.map(m => {
+    if (m.kind === 'text') {
+      return `<div class="msg" data-id="${m.id}">
+        <div class="meta">${fmtTimeShort(m.ts)}</div>
+        <div class="bubble">${esc(m.text)}</div>
+        <div class="actions">
+          <button data-act="copy-text">复制</button>
+          <button class="danger" data-act="del-msg">删除</button>
+        </div>
+      </div>`;
+    }
+    const src = '/api/message/file?name=' + encodeURIComponent(m.name);
+    return `<div class="msg" data-id="${m.id}">
+      <div class="meta">${fmtTimeShort(m.ts)} · ${fmtSize(m.size || 0)}</div>
+      <img class="pic" src="${src}" data-act="preview" alt="">
+      <div class="actions">
+        <button data-act="copy-img">复制图片</button>
+        <button data-act="edit-img">编辑</button>
+        <a href="${src}" download="${esc(m.name)}">下载</a>
+        <button class="danger" data-act="del-msg">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+  if (scrollAll || nearBottom) msgPane.scrollTop = msgPane.scrollHeight;
+}
+
+// 事件委托：复制 / 删除 / 预览
+msgPane.addEventListener('click', async e => {
+  const actEl = e.target.closest('[data-act]'); if (!actEl) return;
+  const wrap = actEl.closest('.msg'); const id = wrap.dataset.id;
+  const m = msgList.find(x => x.id === id); if (!m) return;
+  const act = actEl.dataset.act;
+  if (act === 'copy-text') copyText(m.text);
+  if (act === 'del-msg') {
+    await fetch('/api/message/delete?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  if (act === 'preview') openLightbox(m);
+  if (act === 'copy-img') copyImage('/api/message/file?name=' + encodeURIComponent(m.name));
+  if (act === 'edit-img') editMessageImage(m);
+});
+
+async function editMessageImage(m) {
+  try {
+    const blob = await (await fetch('/api/message/file?name=' + encodeURIComponent(m.name))).blob();
+    const result = await openEditor(blob, { showOriginal: false });
+    if (!result || typeof result === 'string') return;
+    const name = m.name.replace(/\.[^.]+$/, '') + '.jpg';
+    await uploadOne(result, '/api/message/replace?id=' + encodeURIComponent(m.id) + '&name=' + encodeURIComponent(name));
+    toast('图片已更新');
+  } catch { toast('更新失败'); }
+}
+
+async function copyImage(src) {
+  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard || !navigator.clipboard.write) {
+    toast('当前浏览器不支持复制图片，请用下载'); return;
+  }
+  try {
+    const blob = await (await fetch(src)).blob();
+    const out = await compressBlob(blob, 1600); // 复制前压缩，避免大图卡顿
+    await copyBlob(out);
+  } catch {
+    toast('复制失败（需 localhost 或 https），请用下载');
+  }
+}
+
+// 浏览器剪贴板写入图片只稳定支持 PNG，其余格式先转 PNG
+async function toPng(blob) {
+  const url = URL.createObjectURL(blob);
+  const img = await loadImg(url);
+  URL.revokeObjectURL(url);
+  const cv = document.createElement('canvas');
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  cv.getContext('2d').drawImage(img, 0, 0);
+  return await new Promise(res => cv.toBlob(res, 'image/png'));
+}
+
+async function copyBlob(blob) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+    toast('图片已复制，可直接粘贴');
+  } catch {
+    try {
+      const png = await toPng(blob);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      toast('图片已复制，可直接粘贴');
+    } catch {
+      toast('复制失败（需 localhost 或 https），请用下载');
+    }
+  }
+}
+
+async function compressBlob(blob, maxDim) {
+  try {
+    const url = URL.createObjectURL(blob);
+    const img = await loadImg(url);
+    URL.revokeObjectURL(url);
+    const { w, h } = fitDim(img.naturalWidth, img.naturalHeight, maxDim);
+    if (w >= img.naturalWidth && h >= img.naturalHeight && blob.type === 'image/png') return blob;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    return await new Promise(res => cv.toBlob(res, 'image/png')); // 必须输出 PNG，JPEG 写不进剪贴板
+  } catch {
+    return blob; // 解码失败时按原样处理
+  }
+}
+
+// 大图预览
+const lightbox = $('#lightbox');
+function openLightbox(m) {
+  const src = '/api/message/file?name=' + encodeURIComponent(m.name);
+  $('#lbImg').src = src;
+  $('#lbDownload').href = src;
+  $('#lbDownload').download = m.name;
+  lightbox.classList.add('show');
+}
+$('#lbClose').onclick = () => lightbox.classList.remove('show');
+lightbox.addEventListener('click', e => { if (e.target === lightbox) lightbox.classList.remove('show'); });
+$('#lbCopy').onclick = () => copyImage($('#lbImg').src);
+
+// 发送文本
+const msgInput = $('#msgInput');
+function autoGrow() { msgInput.style.height = 'auto'; msgInput.style.height = Math.min(msgInput.scrollHeight, 100) + 'px'; }
+msgInput.addEventListener('input', autoGrow);
+msgInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }
+});
+async function sendText() {
+  const text = msgInput.value.trim();
+  if (!text) return;
+  msgInput.value = ''; autoGrow();
+  try {
+    await fetch('/api/message/text', { method: 'POST', body: text });
+  } catch { toast('发送失败'); }
+}
+$('#sendBtn').onclick = sendText;
+
+// 拍照 / 相册
+$('#cameraBtn').onclick = () => $('#cameraInput').click();
+$('#galleryBtn').onclick = () => $('#galleryInput').click();
+$('#cameraInput').addEventListener('change', () => { sendImages($('#cameraInput').files); $('#cameraInput').value=''; });
+$('#galleryInput').addEventListener('change', () => { sendImages($('#galleryInput').files); $('#galleryInput').value=''; });
+
+async function sendImages(files) {
+  for (const file of [...files]) {
+    try {
+      const result = await openEditor(file, { showOriginal: true });
+      if (result === null) continue; // 用户取消
+      let toSend, name;
+      if (result === '__original__') {
+        // 原图也按 EXIF 方向转正，避免横屏照片上传后横着
+        const cv = await loadOriented(file, 0);
+        toSend = await canvasToBlob(cv, 'image/jpeg', 0.92);
+        name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+      } else {
+        toSend = result;
+        name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+      }
+      await uploadOne(toSend, '/api/message/image?name=' + encodeURIComponent(name));
+    } catch { toast('图片发送失败'); }
+  }
+}
+
+$('#clearMsgBtn').onclick = async () => {
+  if (!confirm('确定清空全部消息及消息图片？')) return;
+  await fetch('/api/messages/clear', { method: 'POST' });
+};
+
+// SSE：全局保持连接，任何页面都能收到
+function connectSSE() {
+  const es = new EventSource('/api/events');
+  let first = true;
+  es.onopen = () => {
+    if (first) { first = false; return; }
+    loadMessages(); // 断线重连后补拉历史，避免断线期间的增量消息丢失
+  };
+  es.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.kind === '_clear') { msgList = []; renderMessages(true); return; }
+    if (m.kind === '_delete') {
+      msgList = msgList.filter(x => x.id !== m.id);
+      renderMessages(); return;
+    }
+    if (m.kind === '_replace') {
+      const i = msgList.findIndex(x => x.id === m.id);
+      if (i !== -1) msgList[i] = m.msg;
+      renderMessages(); return;
+    }
+    if (msgList.some(x => x.id === m.id)) return;
+    msgList.push(m);
+    if (currentView === 'messages') {
+      renderMessages(true);
+    } else {
+      unread++; refreshBadge();
+      flashTitle();
+    }
+  };
+  es.onerror = () => { /* EventSource 会自动重连 */ };
+}
+
+// 标题闪烁提醒
+let titleTimer = null, origTitle = document.title;
+function flashTitle() {
+  if (document.visibilityState === 'visible' && currentView === 'messages') return;
+  let toggle = false;
+  clearInterval(titleTimer);
+  titleTimer = setInterval(() => {
+    document.title = (toggle = !toggle) ? '● 有新消息' : origTitle;
+  }, 800);
+}
+document.addEventListener('visibilitychange', stopFlash);
+function stopFlash() {
+  if (!document.hidden && currentView === 'messages') {
+    clearInterval(titleTimer); document.title = origTitle;
+  }
+}
+$$('.tab').forEach(tab => tab.addEventListener('click', () => { clearInterval(titleTimer); document.title = origTitle; }));
+
+// ---------- 初始化 ----------
+loadInfo();
+loadFiles();
+loadMessages();
+connectSSE();
+setInterval(loadFiles, 5000);
+
+// ==================== 图片编辑器（裁剪 + 旋转） ====================
+function loadImg(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+}
+function fitDim(w, h, max) {
+  const m = Math.max(w, h);
+  if (m <= max) return { w, h };
+  const s = max / m;
+  return { w: Math.round(w * s), h: Math.round(h * s) };
+}
+function canvasToBlob(cv, type, quality) {
+  return new Promise(res => cv.toBlob(res, type, quality));
+}
+// 读取图片并应用 EXIF 方向（解决手机拍照上传后横竖颠倒），返回 canvas，可选限制最长边
+async function loadOriented(input, maxDim) {
+  let url = null;
+  const src = input instanceof Blob ? (url = URL.createObjectURL(input)) : input;
+  try {
+    const bmp = await createImageBitmap(src, { imageOrientation: 'from-image' });
+    const d = maxDim ? fitDim(bmp.width, bmp.height, maxDim) : { w: bmp.width, h: bmp.height };
+    const cv = document.createElement('canvas');
+    cv.width = d.w; cv.height = d.h;
+    cv.getContext('2d').drawImage(bmp, 0, 0, d.w, d.h);
+    if (bmp.close) bmp.close();
+    return cv;
+  } catch (e) {
+    const img = await loadImg(src); // 降级：老浏览器不支持 createImageBitmap
+    const d = maxDim ? fitDim(img.naturalWidth, img.naturalHeight, maxDim) : { w: img.naturalWidth, h: img.naturalHeight };
+    const cv = document.createElement('canvas');
+    cv.width = d.w; cv.height = d.h;
+    cv.getContext('2d').drawImage(img, 0, 0, d.w, d.h);
+    return cv;
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
+const ed = {
+  img: null, iw: 0, ih: 0,
+  rot: 0, scale: 1, tx: 0, ty: 0, ratio: 'free',
+  stageW: 0, stageH: 0, dpr: 1, crop: { x: 0, y: 0, w: 0, h: 0 },
+  ptrs: new Map(), pinch: null, _resolve: null,
+  rotSize() { const odd = this.rot % 180 !== 0; return { w: odd ? this.ih : this.iw, h: odd ? this.iw : this.ih }; },
+  measure() {
+    const st = $('#edStage');
+    this.stageW = st.clientWidth; this.stageH = st.clientHeight;
+    this.dpr = window.devicePixelRatio || 1;
+    const cv = $('#edCanvas');
+    cv.width = this.stageW * this.dpr; cv.height = this.stageH * this.dpr;
+    cv.style.width = this.stageW + 'px'; cv.style.height = this.stageH + 'px';
+    this.computeCrop();
+  },
+  computeCrop() {
+    const pad = 20;
+    let w = this.stageW - pad * 2, h = this.stageH - pad * 2;
+    if (this.ratio !== 'free') {
+      const p = this.ratio.split(':').map(Number), r = p[0] / p[1];
+      if (w / h > r) w = h * r; else h = w / r;
+    }
+    this.crop = { x: (this.stageW - w) / 2, y: (this.stageH - h) / 2, w, h };
+  },
+  coverScale() {
+    const { w: rw, h: rh } = this.rotSize();
+    return Math.max(this.crop.w / rw, this.crop.h / rh);
+  },
+  initTransform() { this.scale = this.coverScale(); this.tx = 0; this.ty = 0; },
+  clampScale() {
+    const cover = this.coverScale();
+    this.scale = Math.min(cover * 6, Math.max(cover, this.scale));
+  },
+  clamp() {
+    const { w: rw, h: rh } = this.rotSize();
+    const dw = rw * this.scale, dh = rh * this.scale;
+    const cx = this.stageW / 2, cy = this.stageH / 2, c = this.crop;
+    if (dw >= c.w) {
+      this.tx = Math.min(c.x - cx + dw / 2, Math.max(c.x + c.w - cx - dw / 2, this.tx));
+    } else this.tx = c.x + c.w / 2 - cx;
+    if (dh >= c.h) {
+      this.ty = Math.min(c.y - cy + dh / 2, Math.max(c.y + c.h - cy - dh / 2, this.ty));
+    } else this.ty = c.y + c.h / 2 - cy;
+  },
+  render() {
+    const ctx = $('#edCanvas').getContext('2d');
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.stageW, this.stageH);
+    const cx = this.stageW / 2, cy = this.stageH / 2;
+    ctx.save();
+    ctx.translate(cx + this.tx, cy + this.ty);
+    ctx.rotate(this.rot * Math.PI / 180);
+    ctx.scale(this.scale, this.scale);
+    ctx.drawImage(this.img, -this.iw / 2, -this.ih / 2, this.iw, this.ih);
+    ctx.restore();
+    const c = this.crop;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, this.stageW, c.y);
+    ctx.fillRect(0, c.y + c.h, this.stageW, this.stageH - c.y - c.h);
+    ctx.fillRect(0, c.y, c.x, c.h);
+    ctx.fillRect(c.x + c.w, c.y, this.stageW - c.x - c.w, c.h);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(c.x + 0.75, c.y + 0.75, c.w - 1.5, c.h - 1.5);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.5;
+    for (let i = 1; i < 3; i++) {
+      const x = c.x + c.w * i / 3, y = c.y + c.h * i / 3;
+      ctx.beginPath(); ctx.moveTo(x, c.y); ctx.lineTo(x, c.y + c.h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(c.x, y); ctx.lineTo(c.x + c.w, y); ctx.stroke();
+    }
+  },
+  export() {
+    const { w: rw, h: rh } = this.rotSize();
+    const rc = document.createElement('canvas');
+    rc.width = rw; rc.height = rh;
+    const rctx = rc.getContext('2d');
+    rctx.translate(rw / 2, rh / 2);
+    rctx.rotate(this.rot * Math.PI / 180);
+    rctx.drawImage(this.img, -this.iw / 2, -this.ih / 2);
+    const cx = this.stageW / 2, cy = this.stageH / 2;
+    const dispX = (cx + this.tx) - rw * this.scale / 2;
+    const dispY = (cy + this.ty) - rh * this.scale / 2;
+    const c = this.crop;
+    const sx = (c.x - dispX) / this.scale, sy = (c.y - dispY) / this.scale;
+    const sw = c.w / this.scale, sh = c.h / this.scale;
+    const x0 = Math.max(0, sx), y0 = Math.max(0, sy);
+    const x1 = Math.min(rw, sx + sw), y1 = Math.min(rh, sy + sh);
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(sw)); out.height = Math.max(1, Math.round(sh));
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#fff'; octx.fillRect(0, 0, out.width, out.height);
+    if (x1 > x0 && y1 > y0) octx.drawImage(rc, x0, y0, x1 - x0, y1 - y0, x0 - sx, y0 - sy, x1 - x0, y1 - y0);
+    return out;
+  },
+  close() { $('#editor').classList.remove('show'); this.img = null; this.ptrs.clear(); this.pinch = null; }
+};
+
+function openEditor(input, opts) {
+  opts = opts || {};
+  return new Promise(resolve => {
+    ed._resolve = resolve;
+    $('#edOriginal').style.display = opts.showOriginal ? '' : 'none';
+    ed.rot = 0; ed.scale = 1; ed.tx = 0; ed.ty = 0; ed.ratio = 'free';
+    $$('#edRatios button').forEach(b => b.classList.toggle('active', b.dataset.ratio === 'free'));
+    $('#editor').classList.add('show');
+    loadOriented(input, 0).then(cv => {
+      ed.img = cv; ed.iw = cv.width; ed.ih = cv.height;
+      ed.measure(); ed.initTransform(); ed.render();
+    }).catch(() => { ed.close(); ed._resolve(null); });
+  });
+}
+
+// 手势：拖动 / 双指缩放 / 滚轮缩放
+(function () {
+  const stage = $('#edStage');
+  stage.addEventListener('pointerdown', e => {
+    stage.setPointerCapture(e.pointerId);
+    ed.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ed.ptrs.size === 2) {
+      const [a, b] = [...ed.ptrs.values()];
+      ed.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+    }
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!ed.ptrs.has(e.pointerId)) return;
+    const prev = ed.ptrs.get(e.pointerId);
+    if (ed.ptrs.size === 1) {
+      ed.tx += e.clientX - prev.x; ed.ty += e.clientY - prev.y;
+      prev.x = e.clientX; prev.y = e.clientY;
+    } else if (ed.ptrs.size === 2) {
+      prev.x = e.clientX; prev.y = e.clientY;
+      const [a, b] = [...ed.ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), mcx = (a.x + b.x) / 2, mcy = (a.y + b.y) / 2;
+      if (ed.pinch && ed.pinch.d > 0) {
+        ed.scale *= d / ed.pinch.d;
+        ed.tx += mcx - ed.pinch.cx; ed.ty += mcy - ed.pinch.cy;
+      }
+      ed.pinch = { d, cx: mcx, cy: mcy };
+    }
+    ed.clampScale(); ed.clamp(); ed.render();
+  });
+  const end = e => { ed.ptrs.delete(e.pointerId); ed.pinch = null; };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    ed.scale *= e.deltaY < 0 ? 1.08 : 0.92;
+    ed.clampScale(); ed.clamp(); ed.render();
+  }, { passive: false });
+})();
+
+$('#edRotL').onclick = () => { ed.rot = (ed.rot - 90 + 360) % 360; ed.initTransform(); ed.render(); };
+$('#edRotR').onclick = () => { ed.rot = (ed.rot + 90) % 360; ed.initTransform(); ed.render(); };
+$$('#edRatios button').forEach(b => b.addEventListener('click', () => {
+  ed.ratio = b.dataset.ratio;
+  $$('#edRatios button').forEach(x => x.classList.toggle('active', x === b));
+  ed.computeCrop(); ed.initTransform(); ed.render();
+}));
+$('#edDone').onclick = () => {
+  ed.export().toBlob(b => { ed.close(); ed._resolve(b); }, 'image/jpeg', 0.92);
+};
+$('#edCancel').onclick = () => { ed.close(); ed._resolve(null); };
+$('#edOriginal').onclick = () => { ed.close(); ed._resolve('__original__'); };
+window.addEventListener('resize', () => {
+  if ($('#editor').classList.contains('show')) { ed.measure(); ed.initTransform(); ed.clamp(); ed.render(); }
+});
+</script>
+</body>
+</html>

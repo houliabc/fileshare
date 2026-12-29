@@ -1,0 +1,15 @@
+{
+  "name": "fileshare",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency LAN file sharing and phone-to-PC message sync",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "open": "node server.js --open"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "license": "MIT"
+}

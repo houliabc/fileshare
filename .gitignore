@@ -1,0 +1,12 @@
+# 运行数据
+shared/
+*.part
+
+# 本地工具/日志
+.workbuddy/
+*.log
+.DS_Store
+Thumbs.db
+
+# 旧启动脚本
+s.bat
